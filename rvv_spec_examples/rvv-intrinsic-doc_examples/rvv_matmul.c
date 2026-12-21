@@ -21,17 +21,21 @@ void matmul(double **a, double **b, double **c, int n, int m, int o) {
       int k = o;
       vfloat64m1_t vec_s = __riscv_vfmv_v_f_f64m1(0, vlmax);
       vfloat64m1_t vec_zero = __riscv_vfmv_v_f_f64m1(0, vlmax);
-      for (size_t vl; k > 0; k -= vl, ptr_a += vl, ptr_b += vl) {
-        vl = __riscv_vsetvl_e64m1(k);
-
-        vfloat64m1_t vec_a = __riscv_vle64_v_f64m1(ptr_a, vl);
-        vfloat64m1_t vec_b = __riscv_vle64_v_f64m1(ptr_b, vl);
-
-        vec_s = __riscv_vfmacc_vv_f64m1(vec_s, vec_a, vec_b, vl);
+      for (; k >= (int)vlmax; k -= vlmax, ptr_a += vlmax, ptr_b += vlmax) {
+        vfloat64m1_t vec_a = __riscv_vle64_v_f64m1(ptr_a, vlmax);
+        vfloat64m1_t vec_b = __riscv_vle64_v_f64m1(ptr_b, vlmax);
+        vec_s = __riscv_vfmacc_vv_f64m1(vec_s, vec_a, vec_b, vlmax);
       }
 
-      vfloat64m1_t vec_sum;
-      vec_sum = __riscv_vfredusum_vs_f64m1_f64m1(vec_s, vec_zero, vlmax);
+      vfloat64m1_t vec_sum =
+          __riscv_vfredusum_vs_f64m1_f64m1(vec_s, vec_zero, vlmax);
+      if (k > 0) {
+        size_t vl = __riscv_vsetvl_e64m1(k);
+        vfloat64m1_t vec_a = __riscv_vle64_v_f64m1(ptr_a, vl);
+        vfloat64m1_t vec_b = __riscv_vle64_v_f64m1(ptr_b, vl);
+        vfloat64m1_t products = __riscv_vfmul_vv_f64m1(vec_a, vec_b, vl);
+        vec_sum = __riscv_vfredusum_vs_f64m1_f64m1(products, vec_sum, vl);
+      }
       double sum = __riscv_vfmv_f_s_f64m1_f64(vec_sum);
       c[i][j] = sum;
     }
